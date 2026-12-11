@@ -1,0 +1,41 @@
+# Posta os Reels da @britney_girlfit no horário, com o Mac desligado. O código fica TODO nesta pasta
+# (postar.mjs): o token da Central não consegue mudar .github/workflows/, então não consegue mexer no robô.
+name: Postar Reels
+
+on:
+  schedule:
+    # a cada 5 min, em minutos quebrados (o minuto cheio é o mais disputado no GitHub)
+    - cron: '2,7,12,17,22,27,32,37,42,47,52,57 * * * *'
+  workflow_dispatch:
+    inputs:
+      teste:
+        description: 'Modo teste: faz tudo, menos publicar'
+        type: boolean
+        default: true
+
+# uma rodada por vez (nunca duas publicando o mesmo post)
+concurrency:
+  group: postar-reels
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # ramos "estado" (agenda, postados) e "midia" (apagar vídeo e capa)
+  actions: write    # religar o próprio agendamento (o GitHub desliga após 60 dias sem atividade)
+
+jobs:
+  postar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Baixar só o robô (pasta .github/workflows)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/workflows
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Postar
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          FORCAR_TESTE: ${{ github.event_name == 'workflow_dispatch' && inputs.teste && '1' || '0' }}
+        run: node .github/workflows/postar.mjs
