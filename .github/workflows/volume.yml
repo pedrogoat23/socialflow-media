@@ -1,0 +1,45 @@
+# Insta Volume: posta carrosséis e Reels de fotos das contas de persona, manda o guia no direct e lê o alcance.
+# Separado do robô da Britney (postar.yml): outro arquivo, outros segredos (IG_VOLUME_TOKEN_1 e _2).
+# Roda logo depois de cada rodada do "Postar Reels" (que o cron-job.org chama a cada 5 min), sem mexer nele,
+# e também sozinho de 10 em 10 min, de reserva.
+name: Insta Volume
+
+on:
+  workflow_run:
+    workflows: ['Postar Reels']
+    types: [completed]
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
+  workflow_dispatch:
+    inputs:
+      teste:
+        description: 'Modo teste: faz tudo, menos publicar'
+        type: boolean
+        default: true
+
+# uma rodada por vez (nunca duas publicando o mesmo post)
+concurrency:
+  group: insta-volume
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # ramos "estado" (pasta volume/) e "midia" (apagar fotos e vídeos já postados)
+
+jobs:
+  volume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Baixar só o robô (pasta .github/workflows)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/workflows
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Insta Volume
+        env:
+          IG_VOLUME_TOKEN_1: ${{ secrets.IG_VOLUME_TOKEN_1 }}
+          IG_VOLUME_TOKEN_2: ${{ secrets.IG_VOLUME_TOKEN_2 }}
+          GITHUB_TOKEN: ${{ github.token }}
+          FORCAR_TESTE: ${{ github.event_name == 'workflow_dispatch' && inputs.teste && '1' || '0' }}
+        run: node .github/workflows/volume.mjs
