@@ -8,9 +8,9 @@
       "retomar_em": null,
       "insights": true,
       "direct": {
-        "ligado": true,
-        "palavra": "TREINO",
-        "texto": "Oii! Aqui o meu guia de academia 💪 Começa pela página 3, que é o treino. Depois me conta se fez!\nhttps://pedrogoat23.github.io/socialflow-media/guia-academia-TREINO.pdf",
+        "ligado": false,
+        "palavra": "SHAPE",
+        "texto": "Oii! Aqui o plano que eu te falei 💌 Começa pela página 2, que dá pra fazer hoje. Depois me conta como foi!\nhttps://pedrogoat23.github.io/socialflow-media/plano-shape.pdf",
         "respostas": [
           "te mandei no direct 💌",
           "mandei lá no seu direct 💗",
