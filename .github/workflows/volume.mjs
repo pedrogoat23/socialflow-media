@@ -14,7 +14,13 @@
 //   contas/<n>.json                  pausa (spam, bloqueio, limite, token), último post, direct de hoje
 //   direct/<n>.json                  comentários já respondidos (7 dias)
 //   indice.json                      posts dos últimos 8 dias (para o direct e as métricas, sem abrir arquivo por arquivo)
-//   status.json                      sinal de vida (1x por hora)
+//   status.json                      sinal de vida (1x por hora) e a versão deste robô (a Central só manda Reel com
+//                                    música do Instagram quando a versão publicada aqui já sabe anexar a música)
+//
+// MÚSICA DO INSTAGRAM (versão 2, 16/12/2026): a agenda de um Reel pode trazer "audio": { id, audio_volume, video_volume }.
+//   O robô manda isso em "audio_configuration" ao criar o contêiner (Instagram Audio API). O vídeo desses Reels vem SEM
+//   trilha. Se o Instagram recusar, o robô NUNCA publica sem a música: o post termina como "falhou" com audio: true e a
+//   Central passa o Reel para "postar à mão". Depois de publicar, lê media_audio_type (MUSIC ou ORIGINAL_SOUND).
 //
 // FREIOS (regras do Pedro, 13/12/2026)
 //  - no máximo 1 post por conta por rodada e nunca 2 posts da mesma conta com menos de 50 min (a agenda já vem com 60);
@@ -32,6 +38,10 @@ const AG_RE = /^volume\/agenda\/(\d{8}T\d{4})__([A-Za-z0-9_-]{1,80})\.json$/;
 const ARQ_RE = /^v\/[A-Za-z0-9_-]{1,100}\/(\d{1,2}\.jpg|video\.mp4|capa\.jpg)$/;
 const GRAPH = 'https://graph.facebook.com/v27.0';
 const SLOTS = ['1', '2'];
+export const VERSAO = 2;   // 2 = sabe anexar música do Instagram (audio_configuration) e ler media_audio_type
+const volumeOk = (v) => v === undefined || (Number.isInteger(v) && v >= 1 && v <= 100);
+// A música da agenda é válida? (só números: nada daqui vira texto livre na chamada)
+export const audioOk = (a) => !!a && typeof a === 'object' && /^\d{5,30}$/.test(String(a.id || '')) && volumeOk(a.audio_volume) && volumeOk(a.video_volume);
 
 // O erro do Instagram pede para parar a conta? Devolve o motivo (ou null).
 export function motivoDePausa(e) {
@@ -127,10 +137,10 @@ export async function rodada({ tokens = {}, ghToken, repo, ghApi = 'https://api.
     if (arquivos.length) { try { await gravar('midia', Object.fromEntries(arquivos.map((p) => [p, null])), `volume: apaga a mídia de ${id}`); await gravar('estado', { [`volume/limpar/${id}.json`]: null }, `volume: ${id} limpo`); } catch (e) { log(`  ${id}: não apaguei a mídia agora (${limpo(e.message)}).`); } }
   }
   async function procurarNoPerfil(token, igUser, legenda, desde) {
-    const r = await ig(token, 'GET', `/${igUser}/media?fields=id,caption,permalink,timestamp&limit=15`);
+    const r = await ig(token, 'GET', `/${igUser}/media?fields=id,caption,permalink,timestamp,media_audio_type&limit=15`);
     if (!r.ok) return null;
     const m = (r.body.data || []).find((x) => String(x.caption || '').trim() === String(legenda || '').trim() && Date.parse(x.timestamp) >= desde);
-    return m ? { media_id: m.id, link: m.permalink || null, hora_real: m.timestamp } : null;
+    return m ? { media_id: m.id, link: m.permalink || null, hora_real: m.timestamp, ...(m.media_audio_type ? { audio_tipo: String(m.media_audio_type) } : {}) } : null;
   }
 
   for (const slot of SLOTS) {
@@ -159,24 +169,26 @@ export async function rodada({ tokens = {}, ghToken, repo, ghApi = 'https://api.
       const problema = !ID_RE.test(String(ag.id || '')) || ag.id !== id ? 'id inválido' : !Number.isFinite(hor) ? 'horário inválido'
         : typeof ag.legenda !== 'string' || ag.legenda.length > 2200 ? 'legenda inválida'
           : ag.tipo === 'carrossel' ? (imgs.length < 2 || imgs.length > 10 || !imgs.every(urlOk) ? 'fotos fora do GitHub Pages deste repositório (ou fora de 2 a 10)' : null)
-            : ag.tipo === 'reel' ? (!urlOk(ag.video_url) || (ag.cover_url && !urlOk(ag.cover_url)) ? 'vídeo fora do GitHub Pages deste repositório' : null) : 'tipo desconhecido';
+            : ag.tipo === 'reel' ? (!urlOk(ag.video_url) || (ag.cover_url && !urlOk(ag.cover_url)) ? 'vídeo fora do GitHub Pages deste repositório' : ag.audio != null && !audioOk(ag.audio) ? 'música inválida' : null) : 'tipo desconhecido';
       if (problema) { resumo.falhas += 1; await finalizar(v.arq, id, ag, { estado: 'falhou', erro: `Agenda com problema: ${problema}.` }); continue; }
       const atraso = agora() - hor;
       const an = await abrir(`volume/andamento/${id}.json`, { tentativas: 0 });
       // uma rodada anterior morreu no meio da publicação? confere antes de qualquer coisa
       if (an.estado === 'publicando') {
         const achado = await procurarNoPerfil(token, igUser, ag.legenda, Date.parse(an.desde || ag.horario) - 15 * MIN);
-        if (achado) { resumo.postados += 1; indice.posts[id] = { conta: slot, media_id: achado.media_id, em: achado.hora_real || iso(), palavra: ag.palavra || '' }; st.ultimo_post = iso(); stMudou = true; await finalizar(v.arq, id, ag, { estado: 'postado', ...achado, obs: 'confirmado depois de uma rodada interrompida' }); continue; }
+        if (achado) { resumo.postados += 1; indice.posts[id] = noIndice(achado.media_id, achado.hora_real || iso()); st.ultimo_post = iso(); stMudou = true; await finalizar(v.arq, id, ag, { estado: 'postado', ...achado, obs: 'confirmado depois de uma rodada interrompida' }); continue; }
       }
       if (atraso > REGRAS.atrasoMax) { resumo.atrasados += 1; log(`  ${id}: mais de 3 h atrasado. NÃO posto.`); await finalizar(v.arq, id, ag, { estado: 'atrasado', erro: `Passou ${Math.round(atraso / MIN)} min do horário (limite: 3 h).` }); continue; }
       if (parada) continue;                                   // conta parada: o post fica na agenda (e vence sozinho depois de 3 h)
       if (postouAgora) continue;                              // 1 post por conta por rodada
       if (st.ultimo_post && agora() - Date.parse(st.ultimo_post) < REGRAS.distancia) { log(`  ${id}: o último post desta conta saiu há menos de 50 min. Espero.`); continue; }
       const teste = !modoReal || ag.teste === true;
+      const comAudio = ag.tipo === 'reel' && audioOk(ag.audio);
+      const noIndice = (media_id, em) => ({ conta: slot, media_id, em, palavra: ag.palavra || '', ...(comAudio ? { musica: 'api' } : {}) });
       const falhou = async (erro, r) => {
         if (r && r.pausa) { pausar(r.pausa, erro); return; }   // spam, bloqueio, limite, token: para a conta; o post fica (e vence)
         const tentativas = (Number(an.tentativas) || 0) + 1;
-        if (tentativas >= REGRAS.tentativasMax) { resumo.falhas += 1; log(`  ${id}: FALHOU de vez: ${erro}`); return finalizar(v.arq, id, ag, { estado: 'falhou', erro, tentativas }); }
+        if (tentativas >= REGRAS.tentativasMax) { resumo.falhas += 1; log(`  ${id}: FALHOU de vez: ${erro}`); return finalizar(v.arq, id, ag, { estado: 'falhou', erro, tentativas, ...(comAudio ? { audio: true } : {}) }); }   // com música: a Central passa para "postar à mão"; nunca sai mudo
         log(`  ${id}: falhou (tentativa ${tentativas}): ${erro}`);
         await gravar('estado', { [`volume/andamento/${id}.json`]: { estado: 'tentar de novo', tentativas, ultimo_erro: erro, em: iso() } }, `volume: ${id} tentativa ${tentativas}`);
       };
@@ -189,7 +201,11 @@ export async function rodada({ tokens = {}, ghToken, repo, ghApi = 'https://api.
           for (const u of imgs) { const f = await ig(token, 'POST', `/${igUser}/media`, { image_url: u, is_carousel_item: 'true' }); if (!f.ok) { ruim = f; break; } filhos.push(f.body.id); }
           if (ruim) { await falhou(`não criei uma foto do carrossel: ${ruim.erro}`, ruim); if (st.pausa) break; continue; }
           campos = { media_type: 'CAROUSEL', children: filhos.join(','), caption: ag.legenda };
-        } else { campos = { media_type: 'REELS', video_url: ag.video_url, caption: ag.legenda, share_to_feed: 'true' }; if (ag.cover_url) campos.cover_url = ag.cover_url; }
+        } else {
+          campos = { media_type: 'REELS', video_url: ag.video_url, caption: ag.legenda, share_to_feed: 'true' }; if (ag.cover_url) campos.cover_url = ag.cover_url;
+          // música da biblioteca do Instagram: o vídeo vem sem trilha e o Instagram põe a música (começa do segundo 0)
+          if (comAudio) campos.audio_configuration = JSON.stringify({ audio_id: String(ag.audio.id), audio_volume: ag.audio.audio_volume ?? 100, video_volume: ag.audio.video_volume ?? 1 });
+        }
         const cr = await ig(token, 'POST', `/${igUser}/media`, campos);
         if (!cr.ok) { await falhou(`não criei o contêiner: ${cr.erro}`, cr); if (st.pausa) break; continue; }
         cont = cr.body.id;
@@ -199,17 +215,18 @@ export async function rodada({ tokens = {}, ghToken, repo, ghApi = 'https://api.
       for (;;) { const r = await ig(token, 'GET', `/${cont}?fields=status_code`); sc = r.ok ? r.body.status_code : null; if (['FINISHED', 'PUBLISHED', 'ERROR', 'EXPIRED'].includes(sc) || agora() >= fim) break; await esperar(pausa); }
       if (sc === 'ERROR' || sc === 'EXPIRED') { await falhou(`O Instagram não processou a mídia (${sc}).`, null); continue; }
       if (sc !== 'FINISHED' && sc !== 'PUBLISHED') { log(`  ${id}: o Instagram ainda está processando; continuo na próxima rodada.`); postouAgora = true; continue; }
-      if (teste) { resumo.testes += 1; log(`  ${id}: MODO TESTE: tudo pronto (${ag.tipo}), mas NÃO publiquei.`); postouAgora = true; await finalizar(v.arq, id, ag, { estado: 'teste', container: cont, obs: 'Modo teste: contêiner pronto, publicação pulada.' }); continue; }
+      if (teste) { resumo.testes += 1; log(`  ${id}: MODO TESTE: tudo pronto (${ag.tipo}), mas NÃO publiquei.`); postouAgora = true; await finalizar(v.arq, id, ag, { estado: 'teste', container: cont, obs: comAudio ? 'Modo teste: o Instagram aceitou o Reel com a música; publicação pulada.' : 'Modo teste: contêiner pronto, publicação pulada.', ...(comAudio ? { com_audio: true } : {}) }); continue; }
       const ja = await procurarNoPerfil(token, igUser, ag.legenda, hor - 15 * MIN);
-      if (ja) { resumo.postados += 1; indice.posts[id] = { conta: slot, media_id: ja.media_id, em: ja.hora_real || iso(), palavra: ag.palavra || '' }; await finalizar(v.arq, id, ag, { estado: 'postado', ...ja, obs: 'já estava no perfil' }); continue; }
+      if (ja) { resumo.postados += 1; indice.posts[id] = noIndice(ja.media_id, ja.hora_real || iso()); await finalizar(v.arq, id, ag, { estado: 'postado', ...ja, obs: 'já estava no perfil' }); continue; }
       await gravar('estado', { [`volume/andamento/${id}.json`]: { ...an, estado: 'publicando', container: cont, container_criado: an.container_criado || iso(), desde: iso() } }, `volume: ${id} publicando`);
       const pb = await ig(token, 'POST', `/${igUser}/media_publish`, { creation_id: cont });
       if (!pb.ok) { if (pb.rede) { log(`  ${id}: sem resposta ao publicar; a próxima rodada confere no perfil.`); postouAgora = true; continue; } await falhou(`não publiquei: ${pb.erro}`, pb); if (st.pausa) break; continue; }
-      const m = await ig(token, 'GET', `/${pb.body.id}?fields=permalink,timestamp`);
+      const m = await ig(token, 'GET', `/${pb.body.id}?fields=permalink,timestamp,media_audio_type`);
       resumo.postados += 1; postouAgora = true; st.ultimo_post = iso(); stMudou = true;
-      indice.posts[id] = { conta: slot, media_id: pb.body.id, em: iso(), palavra: ag.palavra || '' };
-      log(`  ${id}: PUBLICADO (${ag.tipo}) ${m.ok && m.body.permalink ? m.body.permalink : ''}`);
-      await finalizar(v.arq, id, ag, { estado: 'postado', media_id: pb.body.id, link: m.ok ? m.body.permalink || null : null, hora_real: (m.ok && m.body.timestamp) || iso() });
+      indice.posts[id] = noIndice(pb.body.id, iso());
+      const audioTipo = m.ok && m.body.media_audio_type ? String(m.body.media_audio_type) : null;   // MUSIC = saiu com a música; ORIGINAL_SOUND = saiu com o som do vídeo
+      log(`  ${id}: PUBLICADO (${ag.tipo}${comAudio ? `, áudio ${audioTipo || 'ainda sem resposta'}` : ''}) ${m.ok && m.body.permalink ? m.body.permalink : ''}`);
+      await finalizar(v.arq, id, ag, { estado: 'postado', media_id: pb.body.id, link: m.ok ? m.body.permalink || null : null, hora_real: (m.ok && m.body.timestamp) || iso(), ...(comAudio ? { com_audio: true } : {}), ...(audioTipo ? { audio_tipo: audioTipo } : {}) });
     }
 
     // ---------- 1b. Reels postados à mão pelo Pedro (música em alta): acha no perfil pela legenda, só para medir e responder TREINO ----------
@@ -292,7 +309,7 @@ export async function rodada({ tokens = {}, ghToken, repo, ghApi = 'https://api.
   for (const [id, p] of Object.entries(indice.posts)) if (agora() - Date.parse(p.em) > REGRAS.guardar) delete indice.posts[id];
   if (JSON.stringify(indice) !== JSON.stringify(await abrir('volume/indice.json', { posts: {} }))) mudancas['volume/indice.json'] = indice;
   const sv = await abrir('volume/status.json', {});
-  if (!sv.em || agora() - Date.parse(sv.em) >= REGRAS.sinalDeVida) mudancas['volume/status.json'] = { em: iso(), modo: modoReal ? 'real' : 'teste', contas: SLOTS.filter((s) => (cfg.contas || {})[s] && tokens[s]) };
+  if (!sv.em || sv.versao !== VERSAO || agora() - Date.parse(sv.em) >= REGRAS.sinalDeVida) mudancas['volume/status.json'] = { em: iso(), versao: VERSAO, modo: modoReal ? 'real' : 'teste', contas: SLOTS.filter((s) => (cfg.contas || {})[s] && tokens[s]) };
   if (Object.keys(mudancas).length) await gravar('estado', mudancas, 'volume: fim da rodada');
   log(`Fim: ${resumo.postados} postado(s), ${resumo.testes} teste(s), ${resumo.atrasados} atrasado(s), ${resumo.falhas} falha(s), ${resumo.pausadas} conta(s) pausada(s), ${resumo.directs} direct(s), ${resumo.metricas} métrica(s).`);
   return resumo;
