@@ -1,0 +1,24 @@
+# Tira do ar as fotos do TikTok que já venceram (quando o Mac está desligado). Separado dos robôs do Instagram.
+name: Limpar fotos do TikTok
+on:
+  schedule:
+    - cron: '9,39 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: limpar-tiktok
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  limpar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/workflows
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: node .github/workflows/limpar-tiktok.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
