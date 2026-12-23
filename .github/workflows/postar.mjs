@@ -1,4 +1,4 @@
-// Robô que posta os Reels da @britney_girlfit pelo GitHub Actions: funciona com o Mac desligado.
+// Robô que posta os Reels da @heloo.fit pelo GitHub Actions: funciona com o Mac desligado.
 //
 // SEGURANÇA
 //  - Todo o código que roda aqui fica em .github/workflows/. O token da Central (sem a permissão "Workflows")
