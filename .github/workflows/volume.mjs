@@ -1,5 +1,5 @@
-// Robô da linha "Insta Volume": posta carrosséis e Reels de fotos das contas de persona, manda o guia no direct
-// pra quem comenta a palavra (TREINO) e lê o alcance de cada post com 24 h e 72 h. Funciona com o Mac desligado.
+// Robô da linha "Insta Volume": posta carrosséis e Reels de fotos das contas de persona, manda o plano no direct
+// pra quem comenta a palavra (SHAPE), 1 mensagem por pessoa em cada Reel, e lê o alcance de cada post com 24 h e 72 h. Funciona com o Mac desligado.
 // É SEPARADO do robô da Britney (postar.mjs): outro arquivo, outros segredos, outra pasta no ramo "estado" (volume/).
 //
 // SEGURANÇA (igual ao postar.mjs)
@@ -243,12 +243,12 @@ export async function rodada({ tokens = {}, ghToken, repo, ghApi = 'https://api.
       }
     }
 
-    // ---------- 2. direct: quem comentou a palavra recebe o guia (resposta privada ao comentário) ----------
+    // ---------- 2. direct: quem comentou a palavra recebe o link do plano (resposta privada ao comentário) ----------
     const d = c.direct || {};
     if (!parada && d.ligado === true && d.palavra && d.texto && modoReal && !(st.direct_pausa_ate && Date.parse(st.direct_pausa_ate) > agora())) {
       const meus = Object.entries(indice.posts).filter(([, p]) => p.conta === slot && p.media_id && p.palavra && agora() - Date.parse(p.em) < REGRAS.janelaDirect);
       if (meus.length) {
-        const arqD = `volume/direct/${slot}.json`; const dd = await abrir(arqD, {}); dd.vistos = dd.vistos || {}; dd.respondidos = dd.respondidos || {};
+        const arqD = `volume/direct/${slot}.json`; const dd = await abrir(arqD, {}); dd.vistos = dd.vistos || {}; dd.respondidos = dd.respondidos || {}; dd.pessoas = dd.pessoas || {};   // pessoas = quem já recebeu, por Reel: 1 mensagem só
         const hoje = iso().slice(0, 10); if (!dd.hoje || dd.hoje.dia !== hoje) dd.hoje = { dia: hoje, n: 0 };
         const lista = await ig(token, 'GET', `/${igUser}/media?fields=id,comments_count&limit=50`);
         if (!lista.ok) { if (lista.pausa) pausar(lista.pausa, lista.erro); } else {
@@ -256,11 +256,14 @@ export async function rodada({ tokens = {}, ghToken, repo, ghApi = 'https://api.
           let mandados = 0; let mudou = false;
           for (const [, p] of meus) {
             const n = contagem.get(String(p.media_id)); if (n == null || n <= (dd.vistos[p.media_id] || 0)) continue;
-            const cm = await ig(token, 'GET', `/${p.media_id}/comments?fields=id,text,timestamp&limit=50`);
+            const cm = await ig(token, 'GET', `/${p.media_id}/comments?fields=id,text,timestamp,username,from&limit=50`);
             if (!cm.ok) { if (cm.pausa) { pausar(cm.pausa, cm.erro); break; } continue; }
             let completo = true;
             for (const x of cm.body.data || []) {
               if (!x || !x.id || dd.respondidos[x.id] || !pediu(x.text, p.palavra)) continue;
+              const nome = String((x.from && x.from.username) || x.username || '').toLowerCase(); const quem = String((x.from && x.from.id) || nome);
+              if (quem === String(igUser) || (nome && nome === String(c.usuario || '').toLowerCase())) continue;   // o comentário fixado da própria conta também diz SHAPE
+              const chave = `${p.media_id}:${quem || x.id}`; if (dd.pessoas[chave]) continue;   // já recebeu neste Reel
               if (mandados >= REGRAS.directPorRodada || dd.hoje.n >= REGRAS.directPorDia) { completo = false; break; }
               const r = await ig(token, 'POST', `/${igUser}/messages`, { recipient: JSON.stringify({ comment_id: x.id }), message: JSON.stringify({ text: d.texto }) });
               if (!r.ok) {
@@ -269,7 +272,7 @@ export async function rodada({ tokens = {}, ghToken, repo, ghApi = 'https://api.
                 if (r.pausa) { st.direct_pausa_ate = new Date(agora() + DIA).toISOString(); st.direct_erro = r.erro; stMudou = true; completo = false; break; }   // limite ou permissão: o direct descansa 24 h (os posts seguem)
                 dd.respondidos[x.id] = `erro ${iso()}`; mudou = true; continue;   // essa pessoa não aceita mensagem: não tenta de novo
               }
-              dd.respondidos[x.id] = iso(); dd.hoje.n += 1; mandados += 1; resumo.directs += 1; mudou = true;
+              dd.respondidos[x.id] = iso(); dd.pessoas[chave] = iso(); dd.hoje.n += 1; mandados += 1; resumo.directs += 1; mudou = true;
               const resp = Array.isArray(d.respostas) ? d.respostas.filter((t) => typeof t === 'string' && t.trim()) : [];
               if (resp.length) await ig(token, 'POST', `/${x.id}/replies`, { message: resp[(dd.hoje.n + mandados) % resp.length] });   // "te mandei no direct"
             }
@@ -277,8 +280,9 @@ export async function rodada({ tokens = {}, ghToken, repo, ghApi = 'https://api.
             if (completo) { dd.vistos[p.media_id] = n; mudou = true; }
           }
           for (const [k, v2] of Object.entries(dd.respondidos)) if (agora() - Date.parse(String(v2).replace(/^erro /, '')) > REGRAS.guardar) { delete dd.respondidos[k]; mudou = true; }
+          for (const [k, v2] of Object.entries(dd.pessoas)) if (agora() - Date.parse(v2) > REGRAS.guardar) { delete dd.pessoas[k]; mudou = true; }
           if (mudou) { mudancas[arqD] = dd; st.direct_hoje = dd.hoje; stMudou = true; }
-          if (mandados) log(`  direct: ${mandados} guia(s) mandado(s).`);
+          if (mandados) log(`  direct: ${mandados} plano(s) mandado(s).`);
         }
       }
     }
