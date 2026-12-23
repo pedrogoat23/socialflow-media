@@ -1,4 +1,4 @@
-# Posta os Reels da @britney_girlfit no horário, com o Mac desligado. O código fica TODO nesta pasta
+# Posta os Reels da @heloo.fit no horário, com o Mac desligado. O código fica TODO nesta pasta
 # (postar.mjs): o token da Central não consegue mudar .github/workflows/, então não consegue mexer no robô.
 name: Postar Reels
 
