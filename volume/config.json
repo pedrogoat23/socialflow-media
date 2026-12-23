@@ -4,7 +4,25 @@
     "1": {
       "ig_user_id": "17841438440763851",
       "usuario": "larahh.fit",
-      "parado": true,
+      "parado": false,
+      "retomar_em": null,
+      "insights": true,
+      "direct": {
+        "ligado": false,
+        "palavra": "SHAPE",
+        "texto": "Oii! Aqui o plano que eu te falei 💌 Começa pela página 2, que dá pra fazer hoje. Depois me conta como foi!\nhttps://pedrogoat23.github.io/socialflow-media/plano-shape.pdf",
+        "respostas": [
+          "te mandei no direct 💌",
+          "mandei lá no seu direct 💗",
+          "já tá no seu direct ✨",
+          "te mandei, olha o direct 💌"
+        ]
+      }
+    },
+    "2": {
+      "ig_user_id": "17841410658097443",
+      "usuario": "britney_girlfit",
+      "parado": false,
       "retomar_em": null,
       "insights": true,
       "direct": {
