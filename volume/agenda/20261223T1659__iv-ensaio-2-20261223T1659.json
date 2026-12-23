@@ -1,0 +1,22 @@
+{
+ "id": "iv-ensaio-2-20261223T1659",
+ "conta": 2,
+ "horario": "2026-12-23T16:59:02.450Z",
+ "tipo": "reel",
+ "teste": true,
+ "audio": {
+  "id": "1223176100649344",
+  "audio_volume": 100,
+  "video_volume": 1,
+  "titulo": "Parece que dá Ideia (Resenha 011)"
+ },
+ "legenda": "qual desses medos você ainda tem no treino de glúteo?\nComenta SHAPE que eu te mando o plano 💌\n\n#treinofeminino #academia #gluteos #treinodegluteos #rotinadetreino",
+ "palavra": "SHAPE",
+ "arquivos": [
+  "v/iv-ensaio-2-20261223T1659/video.mp4",
+  "v/iv-ensaio-2-20261223T1659/capa.jpg"
+ ],
+ "video_url": "https://pedrogoat23.github.io/socialflow-media/v/iv-ensaio-2-20261223T1659/video.mp4",
+ "cover_url": "https://pedrogoat23.github.io/socialflow-media/v/iv-ensaio-2-20261223T1659/capa.jpg",
+ "enviado_em": "2026-12-23T16:59:02.450Z"
+}
