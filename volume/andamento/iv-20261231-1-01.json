@@ -1,6 +1,7 @@
 {
   "tentativas": 0,
-  "estado": "processando",
+  "estado": "publicando",
   "container": "18103965476281359",
-  "container_criado": "2026-12-31T11:25:36.612Z"
+  "container_criado": "2026-12-31T11:26:04.670Z",
+  "desde": "2026-12-31T11:26:04.670Z"
 }
