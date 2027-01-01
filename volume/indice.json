@@ -254,7 +254,8 @@
       "media_id": "17917558809604531",
       "em": "2026-12-31T19:22:13.588Z",
       "palavra": "SHAPE",
-      "musica": "api"
+      "musica": "api",
+      "h24": true
     },
     "iv-20261231-2-04": {
       "conta": "2",
